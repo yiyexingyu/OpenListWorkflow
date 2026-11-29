@@ -103,9 +103,9 @@ jobs:
 
           go 1.26
 
-          require ://github.com v4.0.0
+          require github.com/OpenListTeam/OpenList/v4 v4.0.0
 
-          replace ://github.com => ../openlist-src
+          replace github.com/OpenListTeam/OpenList/v4 => ../openlist-src
           EOF
 
           go mod tidy
