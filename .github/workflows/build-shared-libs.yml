@@ -98,9 +98,16 @@ jobs:
           cp c_export.go ffi-wrapper/c_export.go
           cd ffi-wrapper
 
-          go mod init openlist-ffi
-          go mod edit -require=://github.com
-          go mod edit -replace=://github.com
+          cat << 'EOF' > go.mod
+          module openlist-ffi
+
+          go 1.26
+
+          require ://github.com v4.0.0
+
+          replace ://github.com => ../openlist-src
+          EOF
+
           go mod tidy
 
           export CGO_ENABLED=1
