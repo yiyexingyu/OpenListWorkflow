@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"time"
 
-	"://github.com"
+	"github.com/OpenListTeam/OpenList/v4"
 )
 
 //export StartServer
