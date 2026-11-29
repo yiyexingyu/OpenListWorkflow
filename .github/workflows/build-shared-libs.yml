@@ -1,84 +1,120 @@
-name: Build Cross-Platform Shared Libraries
+name: Build OpenList Shared Libraries
 
 on:
   workflow_dispatch:
+    inputs:
+      openlist_ref:
+        description: "OpenList 分支或 Tag（留空则拉取默认最新主分支）"
+        required: false
+        default: ""
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "c_export.go"
+      - ".github/workflows/build-shared-libs.yml"
 
 jobs:
-  # 任务 1：编译 Windows x64 DLL
-  build-windows-dll:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows-amd64
+            goos: windows
+            goarch: amd64
+            output: openlist.dll
+            is_android: false
+          - os: ubuntu-latest
+            platform: linux-amd64
+            goos: linux
+            goarch: amd64
+            output: libopenlist.so
+            is_android: false
+          - os: macos-latest
+            platform: darwin-arm64
+            goos: darwin
+            goarch: arm64
+            output: libopenlist.dylib
+            is_android: false
+          - os: ubuntu-latest
+            platform: android-arm64
+            goos: android
+            goarch: arm64
+            ndk_cc: aarch64-linux-android24-clang
+            output: libopenlist.so
+            is_android: true
+          - os: ubuntu-latest
+            platform: android-armv7
+            goos: android
+            goarch: arm
+            goarm: "7"
+            ndk_cc: armv7a-linux-androideabi24-clang
+            output: libopenlist.so
+            is_android: true
+          - os: ubuntu-latest
+            platform: android-x86_64
+            goos: android
+            goarch: amd64
+            ndk_cc: x86_64-linux-android24-clang
+            output: libopenlist.so
+            is_android: true
+
+    runs-on: ${{ matrix.os }}
+
     steps:
-      - name: 拉取自身仓库（获取 c_export.go）
+      - name: Checkout OpenListWorkflow
         uses: actions/checkout@v4
-        with:
-          path: custom
 
-      - name: 拉取 OpenList 源码
-        uses: actions/checkout@v4
-        with:
-          repository: OpenListTeam/OpenList
-          path: openlist
-
-      - name: 安装 Go
+      - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.23"
+          go-version: "1.26"
+          cache: false
 
-      - name: 编译 openlist.dll
-        working-directory: openlist
-        env:
-          CGO_ENABLED: "1"
-        run: |
-          Copy-Item ..\custom\c_export.go .
-          go build -buildmode=c-shared -trimpath -ldflags="-s -w" -o ..\openlist.dll .
-
-      - name: 上传 Windows DLL
-        uses: actions/upload-artifact@v4
-        with:
-          name: openlist-windows-dll
-          path: openlist.dll
-
-  # 任务 2：编译 Android ARM64 SO
-  build-android-so:
-    runs-on: ubuntu-latest
-    steps:
-      - name: 拉取自身仓库（获取 c_export.go）
-        uses: actions/checkout@v4
-        with:
-          path: custom
-
-      - name: 拉取 OpenList 源码
-        uses: actions/checkout@v4
-        with:
-          repository: OpenListTeam/OpenList
-          path: openlist
-
-      - name: 安装 Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: "1.23"
-
-      - name: 配置 Android NDK
+      - name: Setup Android NDK
+        if: matrix.is_android == true
         uses: nttld/setup-ndk@v1
         id: setup-ndk
         with:
-          ndk-version: r26d
-          add-to-path: true
+          ndk-version: r27c
+          add-to-path: false
 
-      - name: 编译 libopenlist.so
-        working-directory: openlist
-        env:
-          GOOS: android
-          GOARCH: arm64
-          CGO_ENABLED: "1"
-          CC: ${{ steps.setup-ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
-          CXX: ${{ steps.setup-ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang++
+      - name: Clone Official OpenList Source
+        shell: bash
         run: |
-          cp ../custom/c_export.go .
-          go build -buildmode=c-shared -trimpath -ldflags="-s -w" -o ../libopenlist.so .
+          if [ -n "${{ github.event.inputs.openlist_ref }}" ]; then
+            git clone --depth=1 --branch "${{ github.event.inputs.openlist_ref }}" https://github.com openlist-src
+          else
+            git clone --depth=1 https://github.com openlist-src
+          fi
 
-      - name: 上传 Android SO
+      - name: Inject c_export.go & Build C-Shared Library
+        working-directory: openlist-src
+        shell: bash
+        run: |
+          cp ../c_export.go ./c_export.go
+          mkdir -p ../artifacts
+          go mod tidy
+
+          export CGO_ENABLED=1
+          export GOOS=${{ matrix.goos }}
+          export GOARCH=${{ matrix.goarch }}
+
+          if [ "${{ matrix.is_android }}" == "true" ]; then
+            export GOARM="${{ matrix.goarm }}"
+            NDK_BIN="${{ steps.setup-ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+            export CC="$NDK_BIN/${{ matrix.ndk_cc }}"
+            go build -buildmode=c-shared -ldflags="-s -w -extldflags=-Wl,-z,max-page-size=16384" -o ../artifacts/${{ matrix.output }} .
+          else
+            go build -buildmode=c-shared -ldflags="-s -w" -o ../artifacts/${{ matrix.output }} .
+          fi
+
+      - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: openlist-android-so
-          path: libopenlist.so
+          name: openlist-shared-${{ matrix.platform }}
+          path: artifacts/
+          retention-days: 30
