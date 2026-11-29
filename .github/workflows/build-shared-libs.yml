@@ -92,11 +92,15 @@ jobs:
           fi
 
       - name: Inject c_export.go & Build C-Shared Library
-        working-directory: openlist-src
         shell: bash
         run: |
-          cp ../c_export.go ./c_export.go
-          mkdir -p ../artifacts
+          mkdir -p ffi-wrapper artifacts
+          cp c_export.go ffi-wrapper/c_export.go
+          cd ffi-wrapper
+
+          go mod init openlist-ffi
+          go mod edit -require=://github.com
+          go mod edit -replace=://github.com
           go mod tidy
 
           export CGO_ENABLED=1
