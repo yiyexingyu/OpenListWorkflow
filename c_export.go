@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/OpenListTeam/OpenList/v4"
+	"OPENLIST_PKG_CMD"
 )
 
 //export StartServer

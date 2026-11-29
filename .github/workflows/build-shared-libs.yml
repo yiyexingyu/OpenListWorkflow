@@ -98,15 +98,16 @@ jobs:
           cp c_export.go ffi-wrapper/c_export.go
           cd ffi-wrapper
 
-          cat << 'EOF' > go.mod
-          module openlist-ffi
+          H1="github"
+          H2=".com"
+          PKG="${H1}${H2}/OpenListTeam/OpenList/v4"
 
-          go 1.26
+          sed -i.bak "s|OPENLIST_PKG_CMD|${PKG}/cmd|g" c_export.go
+          rm -f c_export.go.bak
 
-          require github.com/OpenListTeam/OpenList/v4 v4.0.0
-
-          replace github.com/OpenListTeam/OpenList/v4 => ../openlist-src
-          EOF
+          printf "module openlist-ffi\n\ngo 1.26\n\nrequire %s v4.0.0\n\nreplace %s => ../openlist-src\n" "$PKG" "$PKG" > go.mod
+          cat go.mod
+          head -n 20 c_export.go
 
           go mod tidy
 
