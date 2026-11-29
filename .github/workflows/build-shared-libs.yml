@@ -86,9 +86,9 @@ jobs:
         shell: bash
         run: |
           if [ -n "${{ github.event.inputs.openlist_ref }}" ]; then
-            git clone --depth=1 --branch "${{ github.event.inputs.openlist_ref }}" https://github.com openlist-src
+            git clone --depth=1 --branch "${{ github.event.inputs.openlist_ref }}" https://github.com/OpenListTeam/OpenList.git openlist-src
           else
-            git clone --depth=1 https://github.com openlist-src
+            git clone --depth=1 https://github.com/OpenListTeam/OpenList.git openlist-src
           fi
 
       - name: Inject c_export.go & Build C-Shared Library
